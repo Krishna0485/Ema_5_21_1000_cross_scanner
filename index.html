@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MA/EMA Cross Signal · Alerts</title>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{--bg:#0d1017;--panel:#151922;--panel2:#1b202b;--line:#272d3a;--text:#d6dae3;--mute:#8a93a6;--green:#22ab94;--red:#f23645;--amber:#f0b90b;--blue:#4c8dff;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1220px;margin:0 auto;padding:16px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;justify-content:space-between;margin-bottom:12px}
+h1{font-size:18px;margin:0;font-weight:650}
+.sub{color:var(--mute);font-size:12px}
+.price{font:600 30px/1 var(--mono)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mute);margin-right:6px;vertical-align:middle}
+.dot.ok{background:var(--green);box-shadow:0 0 8px var(--green)}.dot.err{background:var(--red)}.dot.load{background:var(--amber)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.panel h2{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute);margin:0 0 10px;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.5px}
+input,select,button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:7px 9px}
+input[type=number]{width:96px}
+input.sm{width:64px;padding:3px 6px;font-size:13px}
+button{cursor:pointer}button:hover{border-color:#3d4556}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+button.go{background:var(--green);border-color:var(--green);color:#03110d;font-weight:700}
+button.on{background:rgba(34,171,148,.15);border-color:var(--green);color:var(--green);font-weight:700}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);text-transform:none;letter-spacing:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h3{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--mute);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.vals{display:flex;gap:18px;font:600 17px var(--mono);flex-wrap:wrap}
+.state{margin-top:10px;font-weight:750;font-size:16px}
+.bull{color:var(--green)}.bear{color:var(--red)}.warn{color:var(--amber)}.mute{color:var(--mute)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin-top:10px;font-size:13px}
+.kv>span:nth-child(odd){color:var(--mute)}
+.mono{font-family:var(--mono)}
+.bias{font-size:21px;font-weight:800;margin-bottom:4px}
+#chart{height:430px;position:relative}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin-bottom:8px;color:var(--mute)}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.tablewrap{overflow-x:auto;max-height:380px;overflow-y:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{color:var(--mute);font-weight:500;font-size:11px;text-transform:uppercase;position:sticky;top:0;background:var(--panel)}
+.tag{display:inline-block;padding:1px 7px;border-radius:5px;font-size:11px;font-weight:750}
+.tag.buy{background:rgba(34,171,148,.16);color:var(--green)}.tag.sell{background:rgba(242,54,69,.16);color:var(--red)}.tag.info{background:rgba(240,185,11,.16);color:var(--amber)}
+#toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:50;max-width:380px}
+.toast{background:var(--panel2);border:1px solid var(--line);border-left:5px solid var(--amber);border-radius:8px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.5);animation:in .25s ease}
+.toast.buy{border-left-color:var(--green)}.toast.sell{border-left-color:var(--red)}
+.toast b{display:block;margin-bottom:2px}
+@keyframes in{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+.flash{animation:flash 1s ease 3}
+@keyframes flash{50%{box-shadow:0 0 0 3px var(--amber)}}
+details summary{cursor:pointer;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.6px;font-weight:600}
+.pa{display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.pa button{padding:2px 8px;font-size:12px}
+.note{font-size:12px;color:var(--mute);margin-top:6px}
+footer{color:var(--mute);font-size:12px;margin:18px 0 30px;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div>
+    <h1>MA/EMA Cross Signal <span class="sub">· SMA fast vs EMA slow · live alerts</span></h1>
+    <div class="sub"><span id="dot" class="dot load"></span><span id="status">Starting…</span></div>
+  </div>
+  <div style="text-align:right">
+    <div class="price" id="price">—</div>
+    <div class="sub" id="srcline">—</div>
+  </div>
+</header>
+
+<!-- Market settings -->
+<div class="panel">
+  <div class="row">
+    <label class="f">Data source
+      <select id="source">
+        <option value="auto">Auto (Delta India → Binance)</option>
+        <option value="delta">Delta Exchange India</option>
+        <option value="binance">Binance</option>
+      </select>
+    </label>
+    <label class="f">Symbol
+      <input id="symbol" list="symlist" style="width:120px" spellcheck="false">
+      <datalist id="symlist"><option>BTCUSD</option><option>ETHUSD</option><option>SOLUSD</option><option>XRPUSD</option><option>DOGEUSD</option><option>BNBUSD</option></datalist>
+    </label>
+    <label class="f">Timeframe
+      <select id="tf"><option>1m</option><option>3m</option><option>5m</option><option>15m</option><option>30m</option><option>1h</option><option>2h</option><option>4h</option><option>1d</option></select>
+    </label>
+    <label class="f">History bars
+      <input id="history" type="number" min="300" max="8000" step="500">
+    </label>
+    <label class="f">Time zone
+      <select id="tz">
+        <option value="Asia/Kolkata">IST (India, like Delta)</option>
+        <option value="local">This computer's time</option>
+        <option value="UTC">UTC</option>
+        <option value="America/New_York">US Eastern</option>
+        <option value="America/Chicago">US Central</option>
+        <option value="America/Los_Angeles">US Pacific</option>
+        <option value="Europe/London">London</option>
+      </select>
+    </label>
+    <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="fitScale"> Fit chart to candles</label>
+    <button class="pri" id="apply">Load / Apply</button>
+    <div class="sub" id="countdown" style="margin-left:auto"></div>
+  </div>
+</div>
+
+<!-- Alert settings -->
+<div class="panel" id="alertPanel">
+  <div class="row">
+    <button class="go" id="enable">🔔 Enable alerts</button>
+    <label class="chk"><input type="checkbox" id="sound"> Sound</label>
+    <label class="chk"><input type="checkbox" id="notify"> Desktop / phone notification</label>
+    <label class="chk"><input type="checkbox" id="voice"> Voice</label>
+    <label class="f">Signal mode
+      <select id="mode">
+        <option value="close">Candle close only (confirmed)</option>
+        <option value="intrabar">Early (intrabar) + confirmed</option>
+      </select>
+    </label>
+    <label class="chk"><input type="checkbox" id="nearOn"> Near-cross warning within</label>
+    <label class="f">Gap %
+      <input id="nearPct" type="number" min="0.005" max="5" step="0.005">
+    </label>
+    <button id="test">Test alert</button>
+  </div>
+  <div class="note">Click <b>Enable alerts</b> once after opening; browsers block sound until you click. Keep this tab open. It can be in the background, but the computer must not sleep.</div>
+</div>
+
+<!-- Pair cards + bias -->
+<div class="grid" id="cards"></div>
+
+<!-- Chart -->
+<div class="panel">
+  <div class="legend" id="legend"></div>
+  <div id="chart"></div>
+</div>
+
+<div class="grid">
+  <!-- Price alerts -->
+  <div class="panel" style="margin:0">
+    <h2>Price level alerts</h2>
+    <div class="row">
+      <label class="f">Price<input id="paPrice" type="number" step="any" style="width:130px"></label>
+      <button id="paAdd">Add alert</button>
+    </div>
+    <div class="note">Fires once when price reaches the level. Direction (above / below) is set from the current price.</div>
+    <div id="paList" style="margin-top:8px"></div>
+  </div>
+
+  <!-- Telegram -->
+  <div class="panel" style="margin:0">
+    <details id="tgBox">
+      <summary>Telegram alerts to your phone (optional)</summary>
+      <div class="row" style="margin-top:10px">
+        <label class="f">Bot token<input id="tgToken" type="password" style="width:230px" autocomplete="off" spellcheck="false"></label>
+        <label class="f">Chat ID<input id="tgChat" style="width:140px" autocomplete="off" spellcheck="false"></label>
+        <label class="chk"><input type="checkbox" id="tgOn"> Send alerts</label>
+        <button id="tgTest">Send test</button>
+      </div>
+      <label class="chk" style="margin-top:8px"><input type="checkbox" id="tgRemember"> Remember token on this device (off = kept only until you close the tab)</label>
+      <div class="note">Create a bot with @BotFather, send it any message, then get your chat ID from @userinfobot. The token is sent only to api.telegram.org.</div>
+    </details>
+  </div>
+</div>
+
+<!-- Signal log -->
+<div class="panel">
+  <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
+    <h2 style="margin:0">Signal log</h2>
+    <div class="row"><label class="chk"><input type="checkbox" id="showHist" checked> Show history</label><button id="csv">Export CSV</button><button id="clear">Clear</button></div>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Bar time</th><th>Signal</th><th>Indicator</th><th>Price</th><th>SMA</th><th>EMA</th><th>Strength</th><th>Type</th></tr></thead>
+      <tbody id="logBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<footer>
+  <b>How signals are calculated:</b> SMA(fast) and EMA(slow) on candle closes, the same as the “MA/EMA Cross” study on the Delta chart (red = SMA, green = EMA).
+  <b>BUY</b> = SMA crosses above EMA. <b>SELL</b> = SMA crosses below EMA. A cross is <i>confirmed</i> only when the candle closes; <i>early</i> signals can disappear before the close.
+  The longest-EMA pair (default 5/1000) sets the main trend. A 5/21 cross in the same direction is marked STRONG; against it, WEAK.
+  EMA 1000 needs a lot of history to settle, so it may differ from your chart by a few points. Load more history bars to bring it closer.
+  Prices use Delta's <i>Traded Price</i> chart and update tick by tick through Delta's live feed, with a 5-second backup check. Pick IST in “Time zone” so the times match Delta.<br>
+  Your data stays private: this page only reads public price data from the exchange and, if you turn it on, sends alerts to your own Telegram bot. It has no accounts or tracking, and settings are stored only in this browser.
+  This is a signal tool, not financial advice. Crossovers lag and whipsaw in sideways markets, so always use a stop-loss.
+</footer>
+</div>
+<div id="toasts"></div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+
+/* ================= Pure indicator helpers ================= */
+const TF = {'1m':60,'3m':180,'5m':300,'15m':900,'30m':1800,'1h':3600,'2h':7200,'4h':14400,'1d':86400};
+
+function sma(v, n){
+  const out = new Array(v.length).fill(null); let s = 0;
+  for (let i = 0; i < v.length; i++){ s += v[i]; if (i >= n) s -= v[i-n]; if (i >= n-1) out[i] = s / n; }
+  return out;
+}
+// TradingView-style EMA: seeded with SMA of first n values
+function ema(v, n){
+  const out = new Array(v.length).fill(null); if (v.length < n) return out;
+  const a = 2 / (n + 1); let s = 0; for (let i = 0; i < n; i++) s += v[i];
+  let e = s / n; out[n-1] = e;
+  for (let i = n; i < v.length; i++){ e = a * v[i] + (1 - a) * e; out[i] = e; }
+  return out;
+}
+// crossover: a>b && a[1]<=b[1] ; crossunder: a<b && a[1]>=b[1]
+function findCrosses(f, s){
+  const res = [];
+  for (let i = 1; i < f.length; i++){
+    if (f[i]==null || s[i]==null || f[i-1]==null || s[i-1]==null) continue;
+    const d0 = f[i-1] - s[i-1], d1 = f[i] - s[i];
+    if (d0 <= 0 && d1 > 0) res.push({i, dir:'buy'});
+    else if (d0 >= 0 && d1 < 0) res.push({i, dir:'sell'});
+  }
+  return res;
+}
+window.__test = {sma, ema, findCrosses};
+
+/* ================= Settings ================= */
+const LS_KEY = 'maemaCrossSignal.v1';
+const DEF = {source:'auto', symbol:'BTCUSD', tf:'5m', history:3000,
+  pairs:[{fast:5, slow:21, on:true}, {fast:5, slow:1000, on:true}],
+  sound:true, notify:true, voice:false, mode:'close', nearOn:true, nearPct:0.05,
+  priceAlerts:[], tgOn:false, tgRemember:false, tg:{token:'', chat:''}, tz:'Asia/Kolkata', fitScale:true};
+const clone = o => JSON.parse(JSON.stringify(o));
+let S = (() => { try { const j = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); if (j) return Object.assign(clone(DEF), j); } catch(e){} return clone(DEF); })();
+function save(){
+  try { const c = clone(S); if (!c.tgRemember) c.tg = {token:'', chat:''}; localStorage.setItem(LS_KEY, JSON.stringify(c)); } catch(e){}
+}
+
+/* ================= Runtime state ================= */
+let candles = [], srcUsed = '', symUsed = '', calc = [];
+let fired = new Set(), log = [], nearArmed = [];
+let busy = false, fails = 0, stopTick = null, audioCtx = null, alertsEnabled = false;
+let chart = null, candleSeries = null, lineSeries = {}, chartLen = 0;
+let titleTimer = null; const baseTitle = document.title;
+
+/* ================= Formatting ================= */
+function dec(p){ const a = Math.abs(p||0); return a >= 10000 ? 1 : a >= 100 ? 2 : a >= 1 ? 3 : 5; }
+function fmt(v, d){ if (v == null || !isFinite(v)) return '—'; d = d ?? dec(v); return v.toLocaleString('en-US',{minimumFractionDigits:d, maximumFractionDigits:d}); }
+const pd = () => dec(candles.length ? candles[candles.length-1].c : 0);
+function tzOpt(){ return S.tz === 'local' ? {} : {timeZone: S.tz}; }
+function tstr(t){ const d = new Date(t*1000), o = tzOpt();
+  return d.toLocaleDateString('en-GB', {...o, day:'2-digit', month:'short'}) + ' ' + d.toLocaleTimeString('en-GB', {...o, hour:'2-digit', minute:'2-digit'}); }
+// seconds to add to a UTC timestamp so the chart shows wall-clock time in the chosen zone
+function tzOffsetSec(t){
+  if (S.tz === 'local') return -new Date(t*1000).getTimezoneOffset() * 60;
+  if (S.tz === 'UTC') return 0;
+  try {
+    const d = new Date(t*1000);
+    const p = new Intl.DateTimeFormat('en-US', {timeZone:S.tz, hourCycle:'h23', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit'}).formatToParts(d);
+    const g = k => +p.find(x => x.type === k).value;
+    return Math.round((Date.UTC(g('year'), g('month')-1, g('day'), g('hour') % 24, g('minute'), g('second')) - d.getTime()) / 1000);
+  } catch(e){ return -new Date(t*1000).getTimezoneOffset() * 60; }
+}
+const tzName = () => ({'Asia/Kolkata':'IST', local:'local time', UTC:'UTC', 'America/New_York':'US Eastern', 'America/Chicago':'US Central', 'America/Los_Angeles':'US Pacific', 'Europe/London':'London'}[S.tz] || S.tz);
+const pairLabel = p => `MA/EMA Cross ${p.fast} ${p.slow}`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ================= Data layer ================= */
+const DELTA_HOSTS = ['https://api.india.delta.exchange', 'https://cdn.india.deltaex.org'];
+const BINANCE_HOSTS = ['https://api.binance.com', 'https://data-api.binance.vision'];
+let deltaHost = null, binanceHost = null;
+
+async function getJSON(url){
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 12000);
+  try { const r = await fetch(url, {cache:'no-store', signal:ctl.signal}); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+  finally { clearTimeout(to); }
+}
+async function tryHosts(hosts, current, path, setter){
+  const list = current ? [current, ...hosts.filter(h => h !== current)] : hosts; let err;
+  for (const h of list){ try { const j = await getJSON(h + path); setter(h); return j; } catch(e){ err = e; } }
+  throw err || new Error('unreachable');
+}
+const deltaGet = p => tryHosts(DELTA_HOSTS, deltaHost, p, h => deltaHost = h);
+const binanceGet = p => tryHosts(BINANCE_HOSTS, binanceHost, p, h => binanceHost = h);
+
+function normDelta(j){
+  if (!j || j.success === false) throw new Error((j && j.error && (j.error.code || JSON.stringify(j.error))) || 'bad response');
+  return (j.result || []).map(c => ({t:+c.time, o:+c.open, h:+c.high, l:+c.low, c:+c.close, v:+(c.volume||0)}))
+    .filter(c => isFinite(c.c)).sort((a,b) => a.t - b.t);
+}
+function normBinance(a){
+  if (!Array.isArray(a)) throw new Error((a && a.msg) || 'bad response');
+  return a.map(k => ({t:k[0]/1000, o:+k[1], h:+k[2], l:+k[3], c:+k[4], v:+k[5]}));
+}
+const binSym = s => /USDT$|USDC$|BUSD$/.test(s) ? s : s.replace(/USD$/, 'USDT');
+
+async function deltaHistory(sym, tf, n){
+  const sec = TF[tf]; let end = Math.floor(Date.now()/1000); const out = new Map(); let left = n;
+  while (left > 0){
+    const cnt = Math.min(2000, left), start = end - cnt*sec;
+    const arr = normDelta(await deltaGet(`/v2/history/candles?resolution=${tf}&symbol=${encodeURIComponent(sym)}&start=${start}&end=${end}`));
+    if (!arr.length) break;
+    arr.forEach(c => out.set(c.t, c)); end = start; left -= cnt;
+  }
+  if (!out.size) throw new Error('no candles for ' + sym);
+  return [...out.values()].sort((a,b) => a.t - b.t);
+}
+async function binanceHistory(sym, tf, n){
+  let endTime = Date.now(); const out = new Map(); let left = n;
+  while (left > 0){
+    const lim = Math.min(1000, left);
+    const arr = normBinance(await binanceGet(`/api/v3/klines?symbol=${sym}&interval=${tf}&limit=${lim}&endTime=${endTime}`));
+    if (!arr.length) break;
+    arr.forEach(c => out.set(c.t, c)); endTime = arr[0].t*1000 - 1; left -= arr.length;
+    if (arr.length < lim) break;
+  }
+  if (!out.size) throw new Error('no candles for ' + sym);
+  return [...out.values()].sort((a,b) => a.t - b.t);
+}
+async function recentBars(){
+  const sec = TF[S.tf];
+  if (srcUsed === 'delta'){
+    const now = Math.floor(Date.now()/1000);
+    return normDelta(await deltaGet(`/v2/history/candles?resolution=${S.tf}&symbol=${encodeURIComponent(symUsed)}&start=${now - 4*sec}&end=${now}`));
+  }
+  return normBinance(await binanceGet(`/api/v3/klines?symbol=${symUsed}&interval=${S.tf}&limit=4`));
+}
+
+let lastFb = false;
+function updateSrcLine(fb){
+  if (fb !== undefined) lastFb = fb;
+  $('#srcline').textContent = (srcUsed === 'delta' ? 'Delta Exchange India · Traded Price' : 'Binance') + ' · ' + symUsed + ' · ' + S.tf + ' · times in ' + tzName() + (lastFb ? ' (Delta unreachable here; Binance prices differ slightly)' : '');
+}
+/* ================= Status ================= */
+function setStatus(kind, text){ $('#dot').className = 'dot ' + kind; $('#status').textContent = text; }
+
+/* ================= Load & poll ================= */
+async function loadAll(){
+  if (stopTick) { stopTick(); stopTick = null; }
+  stopWS();
+  setStatus('load', 'Loading history…');
+  const order = S.source === 'auto' ? ['delta','binance'] : [S.source];
+  const errs = []; let got = null;
+  for (const src of order){
+    const sym = src === 'binance' ? binSym(S.symbol) : S.symbol;
+    try { got = src === 'delta' ? await deltaHistory(sym, S.tf, S.history) : await binanceHistory(sym, S.tf, S.history); srcUsed = src; symUsed = sym; break; }
+    catch(e){ errs.push(`${src}: ${e.message}`); }
+  }
+  if (!got){ setStatus('err', 'Could not load data · ' + errs.join(' | ') + ' · retrying in 15s'); setTimeout(loadAll, 15000); return; }
+  candles = got; fired = new Set(); nearArmed = S.pairs.map(() => false);
+  log = log.filter(e => e.kind !== 'history');
+  const fb = S.source === 'auto' && srcUsed === 'binance';
+  updateSrcLine(fb);
+  compute(); checkSignals(true); renderAll(true);
+  setStatus('ok', `Live · ${candles.length} bars loaded · updated ${new Date().toLocaleTimeString()}`);
+  fails = 0; stopTick = makeTicker(5000, poll); startWS();
+}
+
+// merge bars into history; returns false if there is a gap (computer slept) and a full reload is needed
+function mergeBars(arr){
+  const sec = TF[S.tf];
+  for (const c of arr){
+    if (!isFinite(c.c) || !isFinite(c.t)) continue;
+    const L = candles[candles.length-1];
+    if (c.t > L.t + sec) return false;
+    if (c.t > L.t) candles.push(c);
+    else for (let i = candles.length-1; i >= Math.max(0, candles.length-10); i--) if (candles[i].t === c.t){ candles[i] = c; break; }
+  }
+  if (candles.length > S.history + 500) { candles.splice(0, candles.length - S.history); chartLen = 0; }
+  return true;
+}
+function processUpdate(){ compute(); checkSignals(false); checkPriceAlerts(); renderAll(false); }
+const liveTxt = () => wsLive ? 'Live (tick-by-tick)' : 'Live (every 5s)';
+
+async function poll(){
+  if (busy) return; busy = true;
+  try {
+    const recent = await recentBars();
+    if (!mergeBars(recent)){ busy = false; loadAll(); return; }
+    fails = 0; processUpdate();
+    setStatus('ok', `${liveTxt()} · updated ${new Date().toLocaleTimeString()}`);
+  } catch(e){ fails++; setStatus(fails >= 3 ? 'err' : 'load', `Connection issue (${e.message}) · retrying…`); }
+  finally { busy = false; }
+}
+
+/* ---- WebSocket live feed (tick-by-tick price); REST polling stays on as a backup ---- */
+let ws = null, wsLive = false, wsRetry = null, wsPending = null, wsGen = 0;
+function stopWS(){ wsGen++; wsLive = false; clearTimeout(wsRetry); clearTimeout(wsTimer); wsTimer = null; wsPending = null; if (ws){ try { ws.onclose = null; ws.close(); } catch(e){} ws = null; } }
+function normTs(v){ v = +v; if (!isFinite(v) || v <= 0) return null; if (v > 1e14) v /= 1e6; else if (v > 1e11) v /= 1e3; const sec = TF[S.tf]; return Math.floor(v / sec) * sec; }
+let wsTimer = null;
+function onLiveBar(c){
+  if (!candles.length || !isFinite(c.c)) return;
+  wsPending = c; if (wsTimer) return;
+  wsTimer = setTimeout(() => {
+    wsTimer = null; const b = wsPending; wsPending = null; if (!b) return;
+    if (!mergeBars([b])) return; // gap → REST poll will reload
+    processUpdate(); setStatus('ok', `${liveTxt()} · ${new Date().toLocaleTimeString()}`);
+  }, 300);
+}
+function startWS(){
+  stopWS(); if (!('WebSocket' in window)) return; const gen = wsGen;
+  try {
+    if (srcUsed === 'delta'){
+      ws = new WebSocket('wss://socket.india.delta.exchange');
+      ws.onopen = () => { ws.send(JSON.stringify({type:'subscribe', payload:{channels:[{name:'candlestick_' + S.tf, symbols:[symUsed]}]}})); };
+      ws.onmessage = e => {
+        let m; try { m = JSON.parse(e.data); } catch(x){ return; }
+        if (!m || typeof m.type !== 'string' || !m.type.startsWith('candlestick_')) return;
+        if (m.symbol && m.symbol !== symUsed) return;
+        const t = normTs(m.candle_start_time ?? m.start_time ?? m.time ?? m.timestamp); if (t == null) return;
+        wsLive = true;
+        onLiveBar({t, o:+m.open, h:+m.high, l:+m.low, c:+m.close, v:+(m.volume || 0)});
+      };
+    } else {
+      ws = new WebSocket(`wss://stream.binance.com:9443/ws/${symUsed.toLowerCase()}@kline_${S.tf}`);
+      ws.onmessage = e => {
+        let m; try { m = JSON.parse(e.data); } catch(x){ return; }
+        const k = m && m.k; if (!k) return; wsLive = true;
+        onLiveBar({t:k.t / 1000, o:+k.o, h:+k.h, l:+k.l, c:+k.c, v:+k.v});
+      };
+    }
+    ws.onclose = () => { if (gen !== wsGen) return; wsLive = false; wsRetry = setTimeout(() => { if (gen === wsGen) startWS(); }, 4000); };
+    ws.onerror = () => { try { ws.close(); } catch(e){} };
+  } catch(e){ wsLive = false; }
+}
+
+// Worker-based ticker keeps polling even when the tab is in the background
+function makeTicker(ms, fn){
+  try {
+    const url = URL.createObjectURL(new Blob([`setInterval(()=>postMessage(0),${ms})`], {type:'text/javascript'}));
+    const w = new Worker(url); w.onmessage = fn; return () => w.terminate();
+  } catch(e){ const id = setInterval(fn, ms); return () => clearInterval(id); }
+}
+
+/* ================= Signals ================= */
+function compute(){
+  const close = candles.map(c => c.c);
+  calc = S.pairs.map(p => { const f = sma(close, p.fast), s = ema(close, p.slow); return {f, s, crosses: findCrosses(f, s)}; });
+}
+function closedIdx(){ const n = candles.length, L = candles[n-1]; return (L.t + TF[S.tf] <= Date.now()/1000) ? n-1 : n-2; }
+function trendIdx(){ let best = -1; S.pairs.forEach((p,k) => { if (p.on && (best < 0 || p.slow > S.pairs[best].slow)) best = k; }); return best; }
+function strengthFor(k, i, dir){
+  const t = trendIdx(); if (t < 0) return '';
+  if (t === k) return dir === 'buy' ? 'MAJOR TREND UP' : 'MAJOR TREND DOWN';
+  const f = calc[t].f[i], s = calc[t].s[i]; if (f == null || s == null) return '';
+  const up = f > s; return (dir === 'buy') === up ? 'STRONG (with trend)' : 'WEAK (counter-trend)';
+}
+function mkEvent(k, i, dir, kind){
+  const p = S.pairs[k];
+  return {id: Math.random().toString(36).slice(2), t: candles[i].t, dir, kind, pair: pairLabel(p), k,
+    price: candles[i].c, fv: calc[k].f[i], sv: calc[k].s[i], strength: strengthFor(k, i, dir)};
+}
+function checkSignals(initial){
+  const n = candles.length; if (n < 3) return;
+  const ci = closedIdx(), forming = ci === n-2;
+  S.pairs.forEach((p, k) => {
+    if (!p.on) return; const c = calc[k]; const hist = [];
+    for (const x of c.crosses){
+      if (x.i > ci) continue;
+      const key = `${p.fast}|${p.slow}|${candles[x.i].t}|${x.dir}`;
+      if (fired.has(key)) continue; fired.add(key);
+      const ev = mkEvent(k, x.i, x.dir, initial ? 'history' : 'confirmed');
+      if (initial) hist.push(ev); else { addLog(ev); fire(ev); }
+    }
+    if (initial) hist.slice(-12).forEach(addLog);
+    if (initial) return;
+
+    // Early (intrabar) cross on the forming candle
+    if (S.mode === 'intrabar' && forming){
+      const i = n-1, f0 = c.f[ci], s0 = c.s[ci], f1 = c.f[i], s1 = c.s[i];
+      if ([f0,s0,f1,s1].every(v => v != null)){
+        const d0 = f0 - s0, d1 = f1 - s1; let dir = null;
+        if (d0 <= 0 && d1 > 0) dir = 'buy'; else if (d0 >= 0 && d1 < 0) dir = 'sell';
+        if (dir){ const key = `early|${p.fast}|${p.slow}|${candles[i].t}|${dir}`;
+          if (!fired.has(key)){ fired.add(key); const ev = mkEvent(k, i, dir, 'early'); addLog(ev); fire(ev); } }
+      }
+    }
+    // Near-cross warning with hysteresis
+    if (S.nearOn){
+      const i = n-1, f = c.f[i], s = c.s[i];
+      if (f != null && s != null){
+        const gp = Math.abs(f - s) / s * 100;
+        if (gp > S.nearPct * 2) nearArmed[k] = true;
+        else if (gp <= S.nearPct && nearArmed[k]){
+          nearArmed[k] = false;
+          const dir = f > s ? 'sell' : 'buy'; // a cross from here would be the opposite of the current side
+          const ev = mkEvent(k, i, dir, 'near'); ev.strength = `Gap ${gp.toFixed(3)}% · possible ${dir.toUpperCase()} cross soon`;
+          addLog(ev); fire(ev);
+        }
+      }
+    }
+  });
+}
+function checkPriceAlerts(){
+  const px = candles[candles.length-1].c; let changed = false;
+  S.priceAlerts.forEach(a => {
+    if (a.fired) return;
+    if ((a.dir === 'above' && px >= a.price) || (a.dir === 'below' && px <= a.price)){
+      a.fired = true; changed = true;
+      const ev = {id: Math.random().toString(36).slice(2), t: candles[candles.length-1].t, dir: a.dir === 'above' ? 'buy' : 'sell',
+        kind:'price', pair:`Price ${a.dir} ${fmt(a.price, pd())}`, price: px, fv:null, sv:null, strength:'Price level reached'};
+      addLog(ev); fire(ev);
+    }
+  });
+  if (changed){ save(); renderPriceAlerts(); }
+}
+
+/* ================= Alerts ================= */
+function kindText(k){ return {confirmed:'CONFIRMED (candle closed)', early:'EARLY (not confirmed until close)', near:'NEAR CROSS warning', price:'PRICE ALERT', history:'history'}[k] || k; }
+function fire(ev){
+  const head = ev.kind === 'near' ? '⚠ NEAR CROSS' : ev.kind === 'price' ? '🎯 PRICE ALERT' : (ev.dir === 'buy' ? '🟢 BUY' : '🔴 SELL');
+  const title = `${head} · ${symUsed} ${S.tf}`;
+  const body = `${ev.pair} · ${kindText(ev.kind)} @ ${fmt(ev.price, pd())}${ev.strength ? ' · ' + ev.strength : ''}`;
+  toast(title, body, ev.kind === 'near' || ev.kind === 'price' ? '' : ev.dir);
+  if (S.sound) chime(ev.kind === 'near' ? 'near' : ev.dir);
+  if (S.notify && 'Notification' in window && Notification.permission === 'granted'){
+    try { const nn = new Notification(title, {body, tag: ev.id, requireInteraction: ev.kind === 'confirmed'}); nn.onclick = () => { window.focus(); nn.close(); }; } catch(e){}
+  }
+  if (S.voice && 'speechSynthesis' in window){
+    const words = ev.kind === 'near' ? `Warning. ${ev.pair} near cross` : ev.kind === 'price' ? `Price alert. ${fmt(ev.price, 0)}` : `${ev.dir === 'buy' ? 'Buy' : 'Sell'} signal. ${ev.pair.replace('MA/EMA Cross', 'cross')}. ${ev.kind === 'early' ? 'early' : 'confirmed'}`;
+    try { speechSynthesis.speak(new SpeechSynthesisUtterance(words)); } catch(e){}
+  }
+  if (S.tgOn && S.tg.token && S.tg.chat) sendTelegram(`${title}\n${body}\nBar: ${tstr(ev.t)}`);
+  flashTitle(head);
+  const card = document.querySelector(`#card${ev.k}`); if (card){ card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash'); }
+}
+function toast(title, body, cls){
+  const d = document.createElement('div'); d.className = 'toast ' + (cls || '');
+  d.innerHTML = `<b>${esc(title)}</b><div class="sub" style="color:var(--text)">${esc(body)}</div>`;
+  $('#toasts').prepend(d); setTimeout(() => d.remove(), 20000);
+  while ($('#toasts').children.length > 5) $('#toasts').lastChild.remove();
+}
+function chime(kind){
+  if (!audioCtx) return;
+  const seq = kind === 'buy' ? [523, 659, 784, 1047] : kind === 'sell' ? [1047, 784, 659, 523] : [880, 880];
+  let t = audioCtx.currentTime + 0.02;
+  for (let r = 0; r < 2; r++){
+    for (const f of seq){
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'triangle'; o.frequency.value = f; o.connect(g); g.connect(audioCtx.destination);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.start(t); o.stop(t + 0.18); t += 0.17;
+    }
+    t += 0.25;
+  }
+}
+function flashTitle(text){
+  if (titleTimer) clearInterval(titleTimer); let on = false, count = 0;
+  titleTimer = setInterval(() => { document.title = (on = !on) ? text : baseTitle; if (++count > 40 || document.hasFocus()) { clearInterval(titleTimer); titleTimer = null; document.title = baseTitle; } }, 800);
+}
+async function sendTelegram(text){
+  const url = `https://api.telegram.org/bot${encodeURIComponent(S.tg.token).replace(/%3A/gi, ':')}/sendMessage`;
+  const body = new URLSearchParams({chat_id: S.tg.chat, text});
+  try { const r = await fetch(url, {method:'POST', body}); if (!r.ok) throw new Error('HTTP ' + r.status); return true; }
+  catch(e){ try { await fetch(url, {method:'POST', body, mode:'no-cors'}); return true; } catch(e2){ toast('Telegram failed', e2.message, 'sell'); return false; } }
+}
+
+/* ================= Log ================= */
+function addLog(ev){ log.unshift(ev); log.sort((a,b) => b.t - a.t); if (log.length > 400) log.length = 400; renderLog(); }
+function renderLog(){
+  const show = $('#showHist').checked; const d = pd();
+  $('#logBody').innerHTML = log.filter(e => show || e.kind !== 'history').map(e => {
+    const tag = e.kind === 'near' ? '<span class="tag info">NEAR</span>' : e.kind === 'price' ? '<span class="tag info">PRICE</span>' : `<span class="tag ${e.dir}">${e.dir === 'buy' ? 'BUY' : 'SELL'}</span>`;
+    const sc = /STRONG|UP/.test(e.strength) ? 'bull' : /WEAK|DOWN/.test(e.strength) ? 'bear' : 'mute';
+    return `<tr><td>${tstr(e.t)}</td><td>${tag}</td><td>${esc(e.pair)}</td><td class="mono">${fmt(e.price, d)}</td><td class="mono bear">${fmt(e.fv, d)}</td><td class="mono bull">${fmt(e.sv, d)}</td><td class="${sc}">${esc(e.strength || '')}</td><td class="mute">${e.kind}</td></tr>`;
+  }).join('') || '<tr><td colspan="8" class="mute">No signals yet.</td></tr>';
+}
+function exportCSV(){
+  const rows = [['bar_time_local','signal','indicator','price','sma','ema','strength','type']]
+    .concat(log.map(e => [tstr(e.t), e.kind === 'near' ? 'NEAR' : e.kind === 'price' ? 'PRICE' : e.dir.toUpperCase(), e.pair, e.price, e.fv ?? '', e.sv ?? '', e.strength || '', e.kind]));
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
+  a.download = `ma-ema-cross-signals-${symUsed}-${S.tf}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/* ================= Cards ================= */
+function buildCards(){
+  const html = S.pairs.map((p, k) => `
+    <div class="card" id="card${k}">
+      <h3><span>MA/EMA Cross <input class="sm" type="number" min="1" max="500" data-k="${k}" data-f="fast" value="${p.fast}">
+        <input class="sm" type="number" min="2" max="3000" data-k="${k}" data-f="slow" value="${p.slow}"></span>
+        <label class="chk"><input type="checkbox" data-k="${k}" data-f="on" ${p.on ? 'checked' : ''}> Alerts</label></h3>
+      <div class="vals"><span class="bear" id="fv${k}">SMA —</span><span class="bull" id="sv${k}">EMA —</span></div>
+      <div class="state" id="st${k}">—</div>
+      <div class="kv" id="kv${k}"></div>
+    </div>`).join('') + `
+    <div class="card" id="biasCard">
+      <h3><span>Overall status</span><span id="biasTf" class="mute"></span></h3>
+      <div class="bias" id="bias">—</div>
+      <div id="biasTxt" class="sub" style="color:var(--text);font-size:13px"></div>
+      <div class="kv" id="biasKv"></div>
+    </div>`;
+  $('#cards').innerHTML = html;
+  $('#cards').querySelectorAll('input[data-k]').forEach(inp => inp.addEventListener('change', () => {
+    const k = +inp.dataset.k, f = inp.dataset.f;
+    if (f === 'on') S.pairs[k].on = inp.checked;
+    else { const v = Math.max(1, Math.round(+inp.value || 1)); S.pairs[k][f] = v; inp.value = v; }
+    save(); nearArmed = S.pairs.map(() => false);
+    if (candles.length){ compute(); checkSignals(true); renderAll(true); }
+  }));
+}
+function renderCards(){
+  const n = candles.length; if (!n) return; const d = pd(), i = n-1, ci = closedIdx();
+  S.pairs.forEach((p, k) => {
+    const c = calc[k], f = c.f[i], s = c.s[i];
+    $('#fv' + k).textContent = 'SMA ' + fmt(f, d); $('#sv' + k).textContent = 'EMA ' + fmt(s, d);
+    const st = $('#st' + k);
+    if (f == null || s == null){ st.className = 'state warn'; st.textContent = `Need ${p.slow}+ bars (have ${n})`; $('#kv' + k).innerHTML = ''; return; }
+    const bull = f > s; st.className = 'state ' + (bull ? 'bull' : 'bear');
+    const cf = c.f[ci], cs = c.s[ci], flipped = ci === n-2 && cf != null && cs != null && (cf > cs) !== bull;
+    st.textContent = (bull ? '▲ BULLISH · SMA above EMA' : '▼ BEARISH · SMA below EMA') + (flipped ? ' · forming candle, not confirmed yet' : '');
+    if (flipped) st.className = 'state warn';
+    const gap = f - s, gp = gap / s * 100;
+    const pf = c.f[Math.max(0, i-3)], ps = c.s[Math.max(0, i-3)];
+    const mom = (pf != null && ps != null) ? (Math.abs(gap) < Math.abs(pf - ps) ? '<span class="warn">Converging (lines moving closer)</span>' : '<span>Diverging (trend strengthening)</span>') : '—';
+    const conf = c.crosses.filter(x => x.i <= ci); const lc = conf[conf.length-1];
+    const lastTxt = lc ? `<span class="${lc.dir === 'buy' ? 'bull' : 'bear'}">${lc.dir === 'buy' ? 'BUY' : 'SELL'}</span> @ ${fmt(candles[lc.i].c, d)} · ${tstr(candles[lc.i].t)} · ${ci - lc.i} bars ago` : 'none in loaded history';
+    const warm = n < p.slow * 3 ? `<span>Note</span><span class="warn">EMA ${p.slow} warming up (${n} bars). Load ${p.slow*3}+ bars to match your chart more closely.</span>` : '';
+    $('#kv' + k).innerHTML = `<span>Gap</span><span class="mono">${fmt(gap, d)} (${gp >= 0 ? '+' : ''}${gp.toFixed(3)}%)</span>
+      <span>Momentum</span>${mom}<span>Last cross</span><span>${lastTxt}</span>${warm}`;
+  });
+  renderBias();
+}
+function renderBias(){
+  const n = candles.length, i = n-1; const on = S.pairs.map((p,k) => ({p,k})).filter(o => o.p.on && calc[o.k].f[i] != null && calc[o.k].s[i] != null);
+  const b = $('#bias'), t = $('#biasTxt'); $('#biasTf').textContent = `${symUsed} · ${S.tf}`;
+  if (!on.length){ b.className = 'bias mute'; b.textContent = 'No data'; t.textContent = ''; return; }
+  on.sort((a,c) => a.p.slow - c.p.slow);
+  const fast = on[0], slow = on[on.length-1];
+  const up = o => calc[o.k].f[i] > calc[o.k].s[i];
+  const fu = up(fast), su = up(slow), single = on.length === 1;
+  let cls, head, txt;
+  if (single){ cls = fu ? 'bull' : 'bear'; head = fu ? 'BULLISH' : 'BEARISH'; txt = fu ? 'SMA is above EMA. Momentum is up.' : 'SMA is below EMA. Momentum is down.'; }
+  else if (fu && su){ cls = 'bull'; head = '▲ BULLISH · LONG bias'; txt = `Momentum (${fast.p.fast}/${fast.p.slow}) and main trend (${slow.p.fast}/${slow.p.slow}) are both up. Prefer buying dips and avoid shorts. Exit or tighten the stop on a ${fast.p.fast}/${fast.p.slow} SELL cross.`; }
+  else if (!fu && !su){ cls = 'bear'; head = '▼ BEARISH · SHORT bias'; txt = `Momentum and main trend are both down. Prefer selling rallies and avoid longs. Exit or tighten the stop on a ${fast.p.fast}/${fast.p.slow} BUY cross.`; }
+  else if (fu && !su){ cls = 'warn'; head = '↗ Counter-trend bounce'; txt = `Short-term momentum turned up, but price is still below the EMA ${slow.p.slow} main trend. Longs are only quick scalps with a tight stop. A bigger move needs SMA ${slow.p.fast} back above EMA ${slow.p.slow}.`; }
+  else { cls = 'warn'; head = '↘ Pullback in uptrend'; txt = `The main trend is still up, but short-term momentum turned down. Wait for a ${fast.p.fast}/${fast.p.slow} BUY cross to rejoin the trend, or watch for a break of EMA ${slow.p.slow}.`; }
+  b.className = 'bias ' + cls; b.textContent = head; t.textContent = txt;
+  const d = pd(), px = candles[i].c;
+  $('#biasKv').innerHTML = on.map(o => `<span>vs EMA ${o.p.slow}</span><span class="mono ${px > calc[o.k].s[i] ? 'bull' : 'bear'}">price ${px > calc[o.k].s[i] ? 'above' : 'below'} by ${fmt(Math.abs(px - calc[o.k].s[i]), d)}</span>`).join('');
+}
+
+/* ================= Chart ================= */
+const SLOW_COLORS = ['#22ab94', '#f0b90b', '#4c8dff', '#c77dff'];
+function initChart(){
+  if (!window.LightweightCharts){ $('#chart').innerHTML = '<div class="sub" style="padding:24px">The chart library could not load (no internet access to cdn.jsdelivr.net). Signals and alerts still work.</div>'; return; }
+  chart = LightweightCharts.createChart($('#chart'), {
+    autoSize: true, layout:{background:{color:'#151922'}, textColor:'#8a93a6'},
+    grid:{vertLines:{color:'#1c212c'}, horzLines:{color:'#1c212c'}},
+    rightPriceScale:{borderColor:'#272d3a'}, timeScale:{borderColor:'#272d3a', timeVisible:true, secondsVisible:false, rightOffset:6},
+    crosshair:{mode:0}});
+  candleSeries = chart.addCandlestickSeries({upColor:'#22ab94', downColor:'#f23645', borderVisible:false, wickUpColor:'#22ab94', wickDownColor:'#f23645'});
+}
+function lineDefs(){
+  const defs = new Map();
+  S.pairs.forEach((p, k) => {
+    defs.set('sma' + p.fast, {key:'sma' + p.fast, label:`SMA ${p.fast}`, color:'#f23645', k, which:'f'});
+    defs.set('ema' + p.slow, {key:'ema' + p.slow, label:`EMA ${p.slow}`, color:SLOW_COLORS[k % 4], k, which:'s'});
+  });
+  return [...defs.values()];
+}
+function renderChart(full){
+  const defs = lineDefs();
+  $('#legend').innerHTML = defs.map(d => `<span><i style="background:${d.color}"></i>${d.label}</span>`).join('') + '<span>▲ BUY cross &nbsp; ▼ SELL cross (confirmed)</span>';
+  if (!chart) return;
+  const n = candles.length;
+  const off = tzOffsetSec(candles[n-1].t), T = t => t + off;
+  Object.keys(lineSeries).forEach(key => { if (!defs.find(d => d.key === key)){ chart.removeSeries(lineSeries[key]); delete lineSeries[key]; full = true; } });
+  defs.forEach(d => { if (!lineSeries[d.key]){ lineSeries[d.key] = chart.addLineSeries({color:d.color, lineWidth:2, priceLineVisible:false, lastValueVisible:true, crosshairMarkerVisible:false}); full = true; } });
+  if (full || chartLen === 0 || n < chartLen){
+    const prec = pd(), pf = {type:'price', precision:prec, minMove:1 / Math.pow(10, prec)};
+    candleSeries.applyOptions({priceFormat:pf});
+    defs.forEach(d => {
+      // long EMAs far from price (e.g. EMA 1000) are drawn but don't stretch the price scale when "Fit chart to candles" is on
+      const far = S.fitScale && d.which === 's' && S.pairs[d.k].slow >= 200;
+      lineSeries[d.key].applyOptions({priceFormat:pf, autoscaleInfoProvider: far ? () => null : base => base()});
+    });
+    candleSeries.setData(candles.map(c => ({time:T(c.t), open:c.o, high:c.h, low:c.l, close:c.c})));
+    defs.forEach(d => { const arr = calc[d.k][d.which]; lineSeries[d.key].setData(candles.map((c, i) => arr[i] == null ? null : {time:T(c.t), value:arr[i]}).filter(Boolean)); });
+    if (chartLen === 0) chart.timeScale().setVisibleLogicalRange({from: n - 180, to: n + 6});
+  } else {
+    for (let i = Math.max(0, chartLen - 1); i < n; i++){
+      const c = candles[i]; candleSeries.update({time:T(c.t), open:c.o, high:c.h, low:c.l, close:c.c});
+      defs.forEach(d => { const v = calc[d.k][d.which][i]; if (v != null) lineSeries[d.key].update({time:T(c.t), value:v}); });
+    }
+  }
+  chartLen = n;
+  const ci = closedIdx(), marks = [];
+  S.pairs.forEach((p, k) => { if (!p.on) return; calc[k].crosses.forEach(x => { if (x.i > ci) return;
+    marks.push(x.dir === 'buy'
+      ? {time:T(candles[x.i].t), position:'belowBar', color:'#22ab94', shape:'arrowUp', text:`BUY ${p.fast}/${p.slow}`}
+      : {time:T(candles[x.i].t), position:'aboveBar', color:'#f23645', shape:'arrowDown', text:`SELL ${p.fast}/${p.slow}`}); }); });
+  marks.sort((a, b) => a.time - b.time); candleSeries.setMarkers(marks);
+}
+
+/* ================= Render ================= */
+function renderAll(full){
+  if (!candles.length) return;
+  const L = candles[candles.length-1], P = candles[candles.length-2];
+  const pe = $('#price'); pe.textContent = fmt(L.c, pd()); pe.className = 'price ' + (P && L.c >= P.c ? 'bull' : 'bear');
+  if (full) chartLen = 0;
+  renderCards(); renderChart(full); renderLog();
+}
+function tickCountdown(){
+  if (!candles.length) return; const sec = TF[S.tf]; const L = candles[candles.length-1];
+  let left = Math.round(L.t + sec - Date.now()/1000); if (left < 0) left = 0;
+  const h = Math.floor(left/3600), m = Math.floor(left%3600/60), s = left%60;
+  $('#countdown').textContent = `Candle closes in ${h ? h + ':' : ''}${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+/* ================= Price alerts UI ================= */
+function renderPriceAlerts(){
+  $('#paList').innerHTML = S.priceAlerts.map((a, i) => `<div class="pa"><span class="${a.dir === 'above' ? 'bull' : 'bear'}">${a.dir === 'above' ? '▲ above' : '▼ below'}</span>
+    <span class="mono">${fmt(a.price, pd())}</span><span class="mute">${a.fired ? '✓ triggered' : 'waiting'}</span>
+    <span style="margin-left:auto"></span>${a.fired ? `<button data-re="${i}">Re-arm</button>` : ''}<button data-del="${i}">✕</button></div>`).join('') || '<div class="mute" style="font-size:13px">No price alerts.</div>';
+}
+$('#paList').addEventListener('click', e => {
+  const del = e.target.dataset.del, re = e.target.dataset.re;
+  if (del != null){ S.priceAlerts.splice(+del, 1); save(); renderPriceAlerts(); }
+  if (re != null && candles.length){ const a = S.priceAlerts[+re]; a.fired = false; a.dir = a.price > candles[candles.length-1].c ? 'above' : 'below'; save(); renderPriceAlerts(); }
+});
+$('#paAdd').addEventListener('click', () => {
+  const v = parseFloat($('#paPrice').value); if (!isFinite(v) || !candles.length) return;
+  S.priceAlerts.push({price:v, dir: v > candles[candles.length-1].c ? 'above' : 'below', fired:false});
+  $('#paPrice').value = ''; save(); renderPriceAlerts();
+});
+
+/* ================= Controls ================= */
+function bindControls(){
+  $('#source').value = S.source; $('#symbol').value = S.symbol; $('#tf').value = S.tf; $('#history').value = S.history;
+  ['sound','notify','voice','nearOn','tgOn','tgRemember'].forEach(id => { $('#' + id).checked = !!S[id]; $('#' + id).addEventListener('change', e => { S[id] = e.target.checked; save(); }); });
+  $('#tz').value = S.tz; $('#tz').addEventListener('change', e => { S.tz = e.target.value; save(); updateSrcLine(); renderAll(true); renderPriceAlerts(); });
+  $('#fitScale').checked = !!S.fitScale; $('#fitScale').addEventListener('change', e => { S.fitScale = e.target.checked; save(); renderAll(true); });
+  $('#mode').value = S.mode; $('#mode').addEventListener('change', e => { S.mode = e.target.value; save(); });
+  $('#nearPct').value = S.nearPct; $('#nearPct').addEventListener('change', e => { S.nearPct = Math.max(0.001, +e.target.value || 0.05); save(); });
+  $('#tgToken').value = S.tg.token || ''; $('#tgChat').value = S.tg.chat || '';
+  $('#tgToken').addEventListener('input', e => { S.tg.token = e.target.value.trim(); save(); });
+  $('#tgChat').addEventListener('input', e => { S.tg.chat = e.target.value.trim(); save(); });
+  $('#tgTest').addEventListener('click', async () => { if (!S.tg.token || !S.tg.chat) return toast('Telegram', 'Enter the bot token and chat ID first.', 'sell');
+    if (await sendTelegram(`✅ Test from MA/EMA Cross Signal (${symUsed || S.symbol} ${S.tf})`)) toast('Telegram', 'Test sent. Check your Telegram app.', 'buy'); });
+  $('#apply').addEventListener('click', () => {
+    S.source = $('#source').value; S.symbol = ($('#symbol').value || 'BTCUSD').trim().toUpperCase(); S.tf = $('#tf').value;
+    S.history = Math.min(8000, Math.max(300, Math.round(+$('#history').value || 3000))); save(); loadAll();
+  });
+  $('#enable').addEventListener('click', async () => {
+    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); await audioCtx.resume(); } catch(e){}
+    if ('Notification' in window && Notification.permission === 'default'){ try { await Notification.requestPermission(); } catch(e){} }
+    alertsEnabled = true; const b = $('#enable'); b.className = 'on';
+    const np = 'Notification' in window ? Notification.permission : 'unsupported';
+    b.textContent = '🔔 Alerts ON' + (np === 'granted' ? '' : ' (notifications: ' + np + ')');
+    chime('buy');
+  });
+  $('#test').addEventListener('click', () => {
+    if (!audioCtx) toast('Tip', 'Click "Enable alerts" first so sound can play.', '');
+    const i = Math.max(0, candles.length - 1);
+    fire({id:'test' + Date.now(), t: candles.length ? candles[i].t : Date.now()/1000, dir:'buy', kind:'confirmed', pair:'TEST · ' + pairLabel(S.pairs[0]), k:-1, price: candles.length ? candles[i].c : 0, strength:'This is a test alert'});
+  });
+  $('#showHist').addEventListener('change', renderLog);
+  $('#csv').addEventListener('click', exportCSV);
+  $('#clear').addEventListener('click', () => { log = []; renderLog(); });
+  window.addEventListener('focus', () => { if (titleTimer){ clearInterval(titleTimer); titleTimer = null; document.title = baseTitle; } });
+}
+
+/* ================= Boot ================= */
+bindControls(); buildCards(); renderPriceAlerts(); initChart(); renderLog();
+setInterval(tickCountdown, 1000);
+loadAll();
+})();
+</script>
+</body>
+</html>
